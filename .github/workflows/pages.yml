@@ -21,6 +21,98 @@ jobs:
       - uses: actions/configure-pages@v5
         with:
           enablement: true
+      - name: Repair mobile lobby and AI initialization
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path("index.html")
+          html = path.read_text(encoding="utf-8")
+
+          marker = "const $=s=>document.querySelector(s);"
+          if marker not in html:
+              raise SystemExit("Could not find JavaScript bootstrap marker")
+          html = html.replace(
+              marker,
+              marker + "\nconst initialLobby=document.getElementById('lobby-overlay');"
+              "if(initialLobby)initialLobby.classList.remove('hidden');",
+              1,
+          )
+
+          marker = "let aiSpeed=1, aiThoughts=[]"
+          if marker not in html:
+              raise SystemExit("Could not find AI state declaration")
+          html = html.replace(
+              marker,
+              "let activeAIThought=null, activeAIStep=0;\n" + marker,
+              1,
+          )
+
+          css = r"""
+          /* Mobile portrait: keep the overlay viewport fixed and rotate only its dialog.
+             This avoids transformed fixed-position layers being placed outside the screen. */
+          @media (orientation:portrait) and (max-width:900px) {
+            .overlay {
+              position:fixed!important;
+              inset:0!important;
+              top:0!important;
+              left:0!important;
+              width:100vw!important;
+              height:100dvh!important;
+              max-height:none!important;
+              transform:none!important;
+              transform-origin:center center!important;
+              padding:0!important;
+              z-index:100!important;
+            }
+            .overlay .dialog {
+              width:min(720px,96dvh)!important;
+              max-height:94vw!important;
+              transform:rotate(90deg)!important;
+              transform-origin:center center!important;
+            }
+            .turn-cover {
+              position:fixed!important;
+              inset:0!important;
+              top:0!important;
+              left:0!important;
+              width:100vw!important;
+              height:100dvh!important;
+              transform:none!important;
+              padding:0!important;
+              z-index:120!important;
+            }
+            .turn-cover .cover-card {
+              transform:rotate(90deg);
+              max-width:min(340px,88dvh);
+            }
+          }
+          """
+          if "</style>" not in html:
+              raise SystemExit("Could not find closing style tag")
+          html = html.replace("</style>", css + "\n</style>", 1)
+
+          # The lobby must be the first screen on a fresh visit.
+          end_marker = "// Start lobby\nrenderSeats();"
+          if end_marker not in html:
+              raise SystemExit("Could not find lobby initialization marker")
+          html = html.replace(
+              end_marker,
+              "// Start lobby\nrenderSeats();"
+              "\nif(state.phase==='lobby')$('#lobby-overlay').classList.remove('hidden');",
+              1,
+          )
+
+          path.write_text(html, encoding="utf-8")
+          scripts = re.findall(r"<script>(.*?)</script>", html, re.S)
+          if not scripts:
+              raise SystemExit("No inline game script found")
+          Path("/tmp/crossroad-crown-inline.js").write_text(scripts[-1], encoding="utf-8")
+          print("Applied lobby visibility, landscape dialog, and AI state fixes.")
+          PY
+      - name: Validate JavaScript syntax
+        run: node --check /tmp/crossroad-crown-inline.js
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .
