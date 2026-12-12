@@ -43,11 +43,12 @@ jobs:
           marker = "let aiSpeed=1, aiThoughts=[]"
           if marker not in html:
               raise SystemExit("Could not find AI state declaration")
-          html = html.replace(
-              marker,
-              "let activeAIThought=null, activeAIStep=0;\n" + marker,
-              1,
-          )
+          if "let activeAIThought=null, activeAIStep=0" not in html:
+              html = html.replace(
+                  marker,
+                  "let activeAIThought=null, activeAIStep=0;\n" + marker,
+                  1,
+              )
 
           css = r"""
           /* Mobile portrait: keep the overlay viewport fixed and rotate only its dialog.
