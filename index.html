@@ -357,9 +357,22 @@ function stepAIForward(){
  updatePlaybackControls();
 }
 function stepAIBack(){if(!aiTimeline.length){showToast('되돌릴 AI 턴 기록이 없습니다.');return;}clearTimeout(botTimer);const snap=aiTimeline.pop();Object.assign(state,clone(snap.state));aiThoughts=clone(snap.thoughts);syncAIThoughts();aiPaused=true;$('#modal-overlay').classList.add('hidden');render();updatePlaybackControls();showToast('이전 AI 턴으로 되돌렸습니다.');}
-function boardPointFromEvent(e){const svg=$('#board-svg'),r=svg.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*800,y:(e.clientY-r.top)/r.height*500};}
+function boardPointFromEvent(e){
+ const svg=$('#board-svg');
+ // The whole app is rotated 90deg on portrait phones. Map viewport coordinates
+ // through the SVG's real screen matrix instead of its axis-aligned bounding box.
+ const ctm=svg.getScreenCTM();
+ if(ctm){
+   const point=svg.createSVGPoint();
+   point.x=e.clientX;point.y=e.clientY;
+   const local=point.matrixTransform(ctm.inverse());
+   return{x:local.x,y:local.y};
+ }
+ const r=svg.getBoundingClientRect();
+ return{x:(e.clientX-r.left)/r.width*800,y:(e.clientY-r.top)/r.height*500};
+}
 const svg=$('#board-svg');svg.addEventListener('click',e=>{if(Date.now()-(svg._dragEnd||0)<180)return;const tile=e.target.closest?.('[data-tile]');if(tile)handleTile(tile.dataset.tile);});
-svg.addEventListener('pointerdown',e=>{svg.setPointerCapture(e.pointerId);const p=boardPointFromEvent(e);pointers.set(e.pointerId,p);if(pointers.size===1)panStart={id:e.pointerId,x:p.x,y:p.y,camX:camera.x,camY:camera.y,moved:false};if(pointers.size===2){const a=[...pointers.values()];lastPinch=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);panStart=null;}});
+svg.addEventListener('pointerdown',e=>{e.preventDefault();svg.setPointerCapture(e.pointerId);const p=boardPointFromEvent(e);pointers.set(e.pointerId,p);if(pointers.size===1)panStart={id:e.pointerId,x:p.x,y:p.y,camX:camera.x,camY:camera.y,moved:false};if(pointers.size===2){const a=[...pointers.values()];lastPinch=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);panStart=null;}});
 svg.addEventListener('pointermove',e=>{if(!pointers.has(e.pointerId))return;const p=boardPointFromEvent(e);pointers.set(e.pointerId,p);if(pointers.size===1&&panStart){const dx=p.x-panStart.x,dy=p.y-panStart.y;if(Math.abs(dx)+Math.abs(dy)>4)panStart.moved=true;if(panStart.moved){camera.x=panStart.camX+dx;camera.y=panStart.camY+dy;svg._dragEnd=Date.now();applyCamera();}}else if(pointers.size===2){const a=[...pointers.values()],d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);if(lastPinch){camera.zoom=Math.max(.55,Math.min(1.85,camera.zoom*d/lastPinch));applyCamera();}lastPinch=d;}});
 function releasePointer(e){pointers.delete(e.pointerId);if(!pointers.size){panStart=null;lastPinch=0;}else if(pointers.size===1){const [id,p]=[...pointers.entries()][0];panStart={id,x:p.x,y:p.y,camX:camera.x,camY:camera.y,moved:false};}}
 svg.addEventListener('pointerup',e=>{const wasPan=!!panStart?.moved||pointers.size>1;const tile=document.elementFromPoint(e.clientX,e.clientY)?.closest?.('[data-tile]');if(!wasPan&&tile){handleTile(tile.dataset.tile);svg._dragEnd=Date.now();}releasePointer(e);});svg.addEventListener('pointercancel',releasePointer);svg.addEventListener('wheel',e=>{e.preventDefault();camera.zoom=Math.max(.55,Math.min(1.85,camera.zoom*(e.deltaY<0?1.08:.92)));applyCamera();},{passive:false});
