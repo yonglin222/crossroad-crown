@@ -306,7 +306,7 @@ function botTurn(){
  if(c.id==='forge'&&p.gold>=2){const target=p.hand.find(x=>x.cardId!==c.cardId);if(target){chosen=c;cmd={type:'forgeUpgrade',cardId:c.cardId,targetCardId:target.cardId};break;}}
  if(c.id==='recall'&&p.cooldown.length){chosen=c;cmd={type:'recall',cardId:c.cardId,reward:Math.floor((p.cooldown.length+1)/2)>0?'gold':'none'};break;}}
  if(!chosen&&p.hand.length===0&&p.cooldown.length){cmd={type:'recall',free:true,reward:Math.floor(p.cooldown.length/2)>0?'gold':'none'};}
- if(cmd){const P=chosen?currentPower(p,chosen):0;const why=explainAIDecision(p,chosen,cmd,P);recordAIThought(p,chosen,cmd,why);processCommand(cmd,p.id);}else{recordAIThought(p,null,{type:'pass'},['실행 가능한 카드 행동을 찾지 못했습니다. 손패·자원·유효 타일 조건을 검사했지만 가능한 수가 없어 차례를 넘깁니다.']);state.hasActed=false;endTurn(true);}if(!state.gameOver&&state.current===p.id){state.hasActed=false;endTurn(true);}const latest=aiThoughts[0];if(aiReasonPopup&&latest)showAIReason(latest);botBusy=false;clearTimeout(botWatchdog);if(!state.gameOver&&!aiPaused&&currentPlayer()?.kind==='bot')playBotIfNeeded();updatePlaybackControls();}
+ if(cmd){const P=chosen?currentPower(p,chosen):0;const why=explainAIDecision(p,chosen,cmd,P);recordAIThought(p,chosen,cmd,why);processCommand(cmd,p.id);}else{recordAIThought(p,null,{type:'pass'},['실행 가능한 카드 행동을 찾지 못했습니다. 손패·자원·유효 타일 조건을 검사했지만 가능한 수가 없어 차례를 넘깁니다.']);state.hasActed=false;endTurn(true);}if(!state.gameOver&&state.current===p.id){state.hasActed=false;endTurn(true);}if(aiThoughts[0]){aiThoughts[0].gameState=clone(state);state.aiThoughts=clone(aiThoughts);}const latest=aiThoughts[0];if(aiReasonPopup&&latest)showAIReason(latest);botBusy=false;clearTimeout(botWatchdog);if(!state.gameOver&&!aiPaused&&currentPlayer()?.kind==='bot')playBotIfNeeded();updatePlaybackControls();}
 function explainAIDecision(p,c,cmd,P){const out=[];if(c){out.push(`카드 평가: ${c.name}의 현재 위력은 ${P}입니다. 기본 ${c.base}, 묵힘 보너스 ${Math.min(2,c.agedTurns)}, 강화 ${c.upgraded||0}, 문양 상성 ${state.lastGlyph&&BEATS[c.glyph]===state.lastGlyph?1:0}을 합산했습니다.`);}if(cmd.type==='claim'){const t=tileById(cmd.tileId);out.push(`목표: ${t?.name||'빈 거점'}을 선점합니다. 인접한 내 영토가 있고 병력 ${P}, 금화 ${Math.max(0,4-P)} 조건을 충족합니다.`);out.push(`기대 효과: 거점 확보와 영향력 상승으로 영역 및 야망 조건에 접근합니다.`);}else if(cmd.type==='trade'){out.push(cmd.mode==='prosperity'?`경제 판단: 금화 ${P}를 지불해 번영 ${P}를 올립니다. 최종 점수의 양대 트랙 균형을 높이는 선택입니다.`:`경제 판단: 번영 전환에 필요한 금화가 부족하거나 효율이 낮아 금화 ${P+1}을 확보합니다.`);}else if(cmd.type==='edict'){out.push('동원 판단: 인장 1개를 얻고 기본 병력 및 보유 거점 수에 비례해 병력을 보충합니다. 다음 점령·전투를 준비합니다.');}else if(cmd.type==='march'){const a=tileById(cmd.sourceId),t=tileById(cmd.targetId);out.push(`전선 판단: ${a?.name}에서 ${t?.name}으로 병력을 이동/공격합니다. 투입 병력 ${P}, 인장 투자 ${cmd.seals||0}개를 고려했습니다.`);out.push('전투는 투입 병력 + 카드 위력 보정 + 인장 2배로 계산하며, 공격력은 방어력보다 커야 점령합니다.');}else if(cmd.type==='forgeUpgrade'){out.push('장기 투자: 금화 2개를 사용해 다른 카드의 기본 위력을 영구적으로 +1 강화합니다.');}else if(cmd.type==='recall'){out.push(`재정비: 쿨다운 카드 ${p.cooldown.length}장을 회수해 이후 선택지를 늘립니다.`);}return out;}
 function recordAIThought(p,c,cmd,why){const entry={round:state.round,turn:state.turnInRound+1,player:p.name,card:c?.name||'없음',action:cmd.type,actionLabel:({claim:'거점 선점',trade:'상단과 주조',edict:'칙령과 동원',march:'행군과 진격',forgeUpgrade:'카드 강화',recall:'회수와 재정비',pass:'패스'})[cmd.type]||cmd.type,target:cmd.tileId?tileById(cmd.tileId)?.name:cmd.targetId?tileById(cmd.targetId)?.name:'',why,time:new Date().toLocaleTimeString('ko-KR')};aiThoughts.unshift(entry);aiThoughts=aiThoughts.slice(0,120);state.aiThoughts=clone(aiThoughts);if(aiReasonPopup)showAIReason(entry);}
 function showAIReason(x){activeAIThought=x||aiThoughts[0]||{round:state.round,player:'AI',card:'판단 대기',actionLabel:'다음 AI 행동을 기다리는 중',target:'',why:['AI가 아직 행동을 선택하지 않았습니다. AI 차례가 시작되면 카드 평가부터 실제 행동 결과까지 단계별로 표시합니다.']};activeAIThoughtIndex=Math.max(0,aiThoughts.indexOf(activeAIThought));activeAIStep=0;renderAILivePanel();}
@@ -314,7 +314,31 @@ function renderAILivePanel(){const panel=$('#ai-live-panel');if(!panel)return;co
 function showAIThoughts(){const html=`<h2>AI 판단 기록</h2><p>각 AI가 어떤 카드를 골랐고, 어떤 조건을 확인했는지 행동 단위로 기록합니다. 아래 설명은 실제 적용된 규칙과 선택 로직을 사람이 읽기 쉽게 풀어쓴 것입니다.</p><div style="display:flex;gap:8px;align-items:center;margin:8px 0"><label>진행 속도 <b id="speed-label">${aiSpeed.toFixed(1)}×</b></label><input id="speed-range" type="range" min="0.25" max="3" step="0.25" value="${aiSpeed}" style="flex:1"></div><div style="max-height:48dvh;overflow:auto">${aiThoughts.length?aiThoughts.map((x,i)=>`<div class="lobby-box" style="margin:6px 0"><b>#${aiThoughts.length-i} · R${x.round} · ${x.player}</b><div style="font-size:11px;color:#e6d19d;margin:4px 0">${x.card} → ${x.action}</div>${x.why.map(y=>`<p style="margin:4px 0">• ${y}</p>`).join('')}</div>`).join(''):'<p>아직 AI 행동 기록이 없습니다. AI가 차례를 진행하면 여기에 기록됩니다.</p>'}</div><div class="dialog-actions"><button data-close class="primary">닫기</button></div>`;showModal(html,root=>{const r=root.querySelector('#speed-range');r?.addEventListener('input',()=>{aiSpeed=Number(r.value);root.querySelector('#speed-label').textContent=aiSpeed.toFixed(1)+'×';$('#ai-speed-btn').textContent='AI 속도 '+aiSpeed.toFixed(1)+'×';});});}
 function setAISpeed(){const html=`<h2>AI 진행 속도</h2><p>AI와 AI 대국의 턴 사이 대기 시간 및 관전 템포를 조절합니다.</p><label>속도 <b id="speed-label">${aiSpeed.toFixed(1)}×</b></label><input id="speed-range" type="range" min="0.25" max="3" step="0.25" value="${aiSpeed}" style="width:100%"><div class="dialog-actions"><button data-close class="primary">적용</button></div>`;showModal(html,root=>root.querySelector('#speed-range').addEventListener('input',e=>{aiSpeed=Number(e.target.value);root.querySelector('#speed-label').textContent=aiSpeed.toFixed(1)+'×';$('#ai-speed-btn').textContent='AI 속도 '+aiSpeed.toFixed(1)+'×';}));}
 function canStepAIJudgement(delta){const idx=Math.max(0,Math.min(activeAIThoughtIndex,aiThoughts.length-1));const item=aiThoughts[idx]||activeAIThought;const steps=item?.why||[];return delta<0?(activeAIStep>0||idx<aiThoughts.length-1):(activeAIStep<steps.length-1||idx>0);}
-function stepAIJudgement(delta){if(!aiThoughts.length){showToast('아직 이동할 AI 판단 기록이 없습니다.');return;}let idx=Math.max(0,Math.min(activeAIThoughtIndex,aiThoughts.length-1));let item=aiThoughts[idx]||activeAIThought;let steps=item?.why||[];if(delta<0){if(activeAIStep>0)activeAIStep--;else if(idx<aiThoughts.length-1){idx++;item=aiThoughts[idx];steps=item?.why||[];activeAIStep=Math.max(0,steps.length-1);}else{showToast('가장 오래된 판단입니다.');return;}}else{if(activeAIStep<steps.length-1)activeAIStep++;else if(idx>0){idx--;item=aiThoughts[idx];activeAIStep=0;}else{showToast('가장 최근 판단입니다.');return;}}activeAIThoughtIndex=idx;activeAIThought=item;renderAILivePanel();updatePlaybackControls();}
+function stepAIJudgement(delta){
+ if(!aiThoughts.length){showToast('아직 이동할 AI 판단 기록이 없습니다.');return;}
+ let idx=Math.max(0,Math.min(activeAIThoughtIndex,aiThoughts.length-1));
+ let item=aiThoughts[idx]||activeAIThought,steps=item?.why||[];
+ if(delta<0){
+   if(activeAIStep>0)activeAIStep--;
+   else if(idx<aiThoughts.length-1){idx++;item=aiThoughts[idx];steps=item?.why||[];activeAIStep=Math.max(0,steps.length-1);}
+   else{showToast('가장 오래된 판단입니다.');return;}
+ }else{
+   if(activeAIStep<steps.length-1)activeAIStep++;
+   else if(idx>0){idx--;item=aiThoughts[idx];activeAIStep=0;}
+   else{showToast('가장 최근 판단입니다.');return;}
+ }
+ // Reviewing a judgement must review the matching board state too.
+ // Stop autoplay so it cannot immediately overwrite the selected historical position.
+ aiPaused=true;clearTimeout(botTimer);clearTimeout(botWatchdog);botPausedStep=false;
+ activeAIThoughtIndex=idx;activeAIThought=item;
+ if(item?.gameState){
+   Object.assign(state,clone(item.gameState));
+   $('#modal-overlay')?.classList.add('hidden');
+   $('#gameover-overlay')?.classList.toggle('hidden',!state.gameOver);
+   render();
+ }
+ renderAILivePanel();updatePlaybackControls();
+}
 function updatePlaybackControls(){const b=$('#ai-pause');if(b)b.textContent=aiPaused?'▶ 재생':'Ⅱ 일시정지';const t=$('#ai-reason-toggle');if(t){t.textContent='이유 팝업 '+(aiReasonPopup?'ON':'OFF');t.classList.toggle('selected',aiReasonPopup);}const prev=$('#ai-prev'),next=$('#ai-next');if(prev)prev.disabled=!canStepAIJudgement(-1);if(next)next.disabled=!canStepAIJudgement(1);}
 function pauseAI(){
  aiPaused=!aiPaused;
