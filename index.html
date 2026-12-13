@@ -45,14 +45,13 @@
 .ai-live-head{padding:8px 10px}.ai-live-body{padding:9px 10px}.ai-step-content{min-height:52px;}
 @media(max-width:700px){.ai-live-panel{width:min(320px,calc(100vw - 18px));right:9px;top:50%;max-height:min(58dvh,520px);}.ai-live-head b{font-size:11px}.ai-step-content{font-size:10px;}}
 
-/* Compact balanced AI popup in the portrait browser viewport.
-   The game board is rotated separately; keep this overlay readable and draggable. */
+/* AI popup follows the same landscape rotation as the game on portrait phones. */
 .ai-live-panel{
   position:fixed!important;z-index:9999;
   left:50%;top:50%;right:auto!important;
-  width:min(250px,calc(100vw - 48px));
-  min-width:0;max-width:calc(100vw - 48px);
-  min-height:0;max-height:min(42dvh,300px);
+  width:min(300px,calc(100vw - 32px));
+  min-width:0;max-width:calc(100vw - 32px);
+  max-height:min(48dvh,360px);
   display:flex;flex-direction:column;
   transform:translate(-50%,-50%);
   transform-origin:center center;
@@ -66,16 +65,25 @@
   user-select:none;-webkit-user-select:none;
 }
 .ai-live-head:active{cursor:grabbing}
-.ai-live-head b{font-size:11px}
-.ai-live-head small{font-size:8px;white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+.ai-live-head b{font-size:12px}
+.ai-live-head small{font-size:9px;white-space:normal;overflow-wrap:anywhere;line-height:1.35}
 .ai-live-body{min-height:0;overflow:auto;padding:8px 10px;overscroll-behavior:contain}
-.ai-live-progress{display:flex;gap:6px;flex-wrap:wrap;font-size:9px}
-.ai-step-content{min-height:48px;max-height:24dvh;overflow:auto;font-size:11px;line-height:1.4;padding:8px;border-radius:9px;overflow-wrap:anywhere}
+.ai-live-progress{display:flex;gap:6px;flex-wrap:wrap;font-size:10px}
+.ai-step-content{min-height:48px;max-height:30dvh;overflow:auto;font-size:12px;line-height:1.4;padding:8px;border-radius:9px;overflow-wrap:anywhere}
 .ai-live-foot,.ai-live-turn-controls{flex:0 0 auto}
-@media(min-width:700px) and (orientation:landscape){
- .ai-live-panel{width:min(300px,calc(100vw - 32px));max-height:min(48dvh,360px)}
- .ai-live-head b{font-size:12px}
- .ai-step-content{font-size:12px}
+@media (orientation:portrait) and (max-width:900px){
+  .ai-live-panel{
+    width:min(170px,44vw);
+    max-width:170px;
+    height:min(310px,72dvh);
+    max-height:none;
+    transform:translate(-50%,-50%) rotate(90deg);
+  }
+  .ai-live-body{flex:1 1 auto;min-height:0;max-height:none}
+  .ai-step-content{max-height:none;min-height:48px}
+}
+@media (orientation:landscape) and (max-width:900px){
+  .ai-live-panel{width:min(300px,calc(100vw - 32px));max-height:min(48dvh,360px)}
 }
 </style>
 </head>
@@ -146,20 +154,18 @@ if(aiPanelNode&&aiDragHead){
  let dragState=null;
  const beginDrag=(x,y)=>{
    const rect=aiPanelNode.getBoundingClientRect();
-   dragState={x,y,left:rect.left,top:rect.top,width:rect.width,height:rect.height};
+   dragState={x,y,cx:rect.left+rect.width/2,cy:rect.top+rect.height/2,width:rect.width,height:rect.height};
    aiPanelNode.style.right='auto';
-   aiPanelNode.style.transform='none';
-   aiPanelNode.style.left=rect.left+'px';
-   aiPanelNode.style.top=rect.top+'px';
+   aiPanelNode.style.left=dragState.cx+'px';
+   aiPanelNode.style.top=dragState.cy+'px';
  };
  const moveDrag=(x,y)=>{
    if(!dragState)return;
-   const maxLeft=Math.max(0,window.innerWidth-dragState.width);
-   const maxTop=Math.max(0,window.innerHeight-dragState.height);
-   const left=Math.max(0,Math.min(maxLeft,dragState.left+x-dragState.x));
-   const top=Math.max(0,Math.min(maxTop,dragState.top+y-dragState.y));
-   aiPanelNode.style.left=left+'px';
-   aiPanelNode.style.top=top+'px';
+   const halfW=dragState.width/2,halfH=dragState.height/2;
+   const cx=Math.max(halfW,Math.min(window.innerWidth-halfW,dragState.cx+x-dragState.x));
+   const cy=Math.max(halfH,Math.min(window.innerHeight-halfH,dragState.cy+y-dragState.y));
+   aiPanelNode.style.left=cx+'px';
+   aiPanelNode.style.top=cy+'px';
  };
  const endDrag=()=>{dragState=null;};
  aiDragHead.addEventListener('touchstart',e=>{
