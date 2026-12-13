@@ -317,30 +317,27 @@ function showAIReason(x){activeAIThought=x||aiThoughts[0]||{round:state.round,pl
 function renderAILivePanel(){const panel=$('#ai-live-panel');if(!panel)return;const visible=aiReasonPopup&&!state.gameOver&&state.phase==='play'&&(!!activeAIThought||aiThoughts.length>0);if(!visible){panel.classList.add('hidden');panel.style.display='none';return;}const x=activeAIThought||aiThoughts[0];const steps=x.why||[];activeAIStep=Math.max(0,Math.min(activeAIStep,Math.max(0,steps.length-1)));$('#ai-live-meta').textContent=`라운드 ${x.round} · ${x.player} · ${x.card} → ${x.actionLabel}${x.target?' · '+x.target:''}`;$('#ai-step-count').textContent=`판단 ${steps.length?activeAIStep+1:0} / ${steps.length}`;$('#ai-step-title').textContent=steps.length?`선택 근거 ${activeAIStep+1}`:'판단 대기';$('#ai-step-content').textContent=steps[activeAIStep]||'이 행동에 추가 판단 설명이 없습니다.';panel.classList.remove('hidden');panel.style.display='flex';}
 function showAIThoughts(){const html=`<h2>AI 판단 기록</h2><p>각 AI가 어떤 카드를 골랐고, 어떤 조건을 확인했는지 행동 단위로 기록합니다. 아래 설명은 실제 적용된 규칙과 선택 로직을 사람이 읽기 쉽게 풀어쓴 것입니다.</p><div style="display:flex;gap:8px;align-items:center;margin:8px 0"><label>진행 속도 <b id="speed-label">${aiSpeed.toFixed(1)}×</b></label><input id="speed-range" type="range" min="0.25" max="3" step="0.25" value="${aiSpeed}" style="flex:1"></div><div style="max-height:48dvh;overflow:auto">${aiThoughts.length?aiThoughts.map((x,i)=>`<div class="lobby-box" style="margin:6px 0"><b>#${aiThoughts.length-i} · R${x.round} · ${x.player}</b><div style="font-size:11px;color:#e6d19d;margin:4px 0">${x.card} → ${x.action}</div>${x.why.map(y=>`<p style="margin:4px 0">• ${y}</p>`).join('')}</div>`).join(''):'<p>아직 AI 행동 기록이 없습니다. AI가 차례를 진행하면 여기에 기록됩니다.</p>'}</div><div class="dialog-actions"><button data-close class="primary">닫기</button></div>`;showModal(html,root=>{const r=root.querySelector('#speed-range');r?.addEventListener('input',()=>{aiSpeed=Number(r.value);root.querySelector('#speed-label').textContent=aiSpeed.toFixed(1)+'×';$('#ai-speed-btn').textContent='AI 속도 '+aiSpeed.toFixed(1)+'×';});});}
 function setAISpeed(){const html=`<h2>AI 진행 속도</h2><p>AI와 AI 대국의 턴 사이 대기 시간 및 관전 템포를 조절합니다.</p><label>속도 <b id="speed-label">${aiSpeed.toFixed(1)}×</b></label><input id="speed-range" type="range" min="0.25" max="3" step="0.25" value="${aiSpeed}" style="width:100%"><div class="dialog-actions"><button data-close class="primary">적용</button></div>`;showModal(html,root=>root.querySelector('#speed-range').addEventListener('input',e=>{aiSpeed=Number(e.target.value);root.querySelector('#speed-label').textContent=aiSpeed.toFixed(1)+'×';$('#ai-speed-btn').textContent='AI 속도 '+aiSpeed.toFixed(1)+'×';}));}
-function canStepAIJudgement(delta){const idx=Math.max(0,Math.min(activeAIThoughtIndex,aiThoughts.length-1));const item=aiThoughts[idx]||activeAIThought;const steps=item?.why||[];return delta<0?(activeAIStep>0||idx<aiThoughts.length-1):(activeAIStep<steps.length-1||idx>0);}
+function canStepAIJudgement(delta){
+ if(!aiThoughts.length)return false;
+ const idx=Math.max(0,Math.min(activeAIThoughtIndex,aiThoughts.length-1));
+ // Each arrow press moves one complete AI decision, not one prose sub-step.
+ const nextIndex=delta<0?idx+1:idx-1;
+ return nextIndex>=0&&nextIndex<aiThoughts.length&&!!aiThoughts[nextIndex]?.gameState;
+}
 function stepAIJudgement(delta){
  if(!aiThoughts.length){showToast('아직 이동할 AI 판단 기록이 없습니다.');return;}
- let idx=Math.max(0,Math.min(activeAIThoughtIndex,aiThoughts.length-1));
- let item=aiThoughts[idx]||activeAIThought,steps=item?.why||[];
- if(delta<0){
-   if(activeAIStep>0)activeAIStep--;
-   else if(idx<aiThoughts.length-1){idx++;item=aiThoughts[idx];steps=item?.why||[];activeAIStep=Math.max(0,steps.length-1);}
-   else{showToast('가장 오래된 판단입니다.');return;}
- }else{
-   if(activeAIStep<steps.length-1)activeAIStep++;
-   else if(idx>0){idx--;item=aiThoughts[idx];activeAIStep=0;}
-   else{showToast('가장 최근 판단입니다.');return;}
- }
- // Reviewing a judgement must review the matching board state too.
- // Stop autoplay so it cannot immediately overwrite the selected historical position.
+ const idx=Math.max(0,Math.min(activeAIThoughtIndex,aiThoughts.length-1));
+ const nextIndex=delta<0?idx+1:idx-1;
+ if(nextIndex<0||nextIndex>=aiThoughts.length){showToast(delta<0?'가장 오래된 AI 행동입니다.':'가장 최근 AI 행동입니다.');return;}
+ const item=aiThoughts[nextIndex];
+ if(!item?.gameState){showToast('이 AI 행동의 보드 기록이 없습니다. 새 대국부터 기록됩니다.');return;}
+ // Freeze autoplay and restore the exact board snapshot belonging to this AI action.
  aiPaused=true;clearTimeout(botTimer);clearTimeout(botWatchdog);botPausedStep=false;
- activeAIThoughtIndex=idx;activeAIThought=item;
- if(item?.gameState){
-   Object.assign(state,clone(item.gameState));
-   $('#modal-overlay')?.classList.add('hidden');
-   $('#gameover-overlay')?.classList.toggle('hidden',!state.gameOver);
-   render();
- }
+ activeAIThoughtIndex=nextIndex;activeAIThought=item;activeAIStep=0;
+ Object.assign(state,clone(item.gameState));
+ $('#modal-overlay')?.classList.add('hidden');
+ $('#gameover-overlay')?.classList.toggle('hidden',!state.gameOver);
+ render();
  renderAILivePanel();updatePlaybackControls();
 }
 function updatePlaybackControls(){const b=$('#ai-pause');if(b)b.textContent=aiPaused?'▶ 재생':'Ⅱ 일시정지';const t=$('#ai-reason-toggle');if(t){t.textContent='이유 팝업 '+(aiReasonPopup?'ON':'OFF');t.classList.toggle('selected',aiReasonPopup);}const prev=$('#ai-prev'),next=$('#ai-next');if(prev)prev.disabled=!canStepAIJudgement(-1);if(next)next.disabled=!canStepAIJudgement(1);}
