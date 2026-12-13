@@ -44,6 +44,35 @@
 .ai-live-panel{width:min(340px,calc(100vw - 20px));max-height:min(58dvh,560px);right:10px;top:50%;transform:translateY(-50%);}
 .ai-live-head{padding:8px 10px}.ai-live-body{padding:9px 10px}.ai-step-content{min-height:52px;}
 @media(max-width:700px){.ai-live-panel{width:min(320px,calc(100vw - 18px));right:9px;top:50%;max-height:min(58dvh,520px);}.ai-live-head b{font-size:11px}.ai-step-content{font-size:10px;}}
+
+/* AI judgement popup: align it with the rotated game board on portrait phones.
+   Keep only the title, current judgement and explanation visible. */
+@media (orientation:portrait) and (max-width:900px){
+  .ai-live-panel{
+    left:calc(50vw + 76px)!important;
+    right:auto!important;
+    top:calc(50vh - 218px)!important;
+    width:min(436px,72dvh)!important;
+    max-width:none!important;
+    max-height:158px!important;
+    transform:rotate(90deg)!important;
+    transform-origin:top left!important;
+    border-radius:11px!important;
+  }
+  .ai-live-head{padding:5px 8px!important;flex:0 0 auto}
+  .ai-live-head b{font-size:11px!important}
+  .ai-live-head small{font-size:8px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:400px}
+  .ai-live-body{padding:5px 8px!important;overflow:hidden!important}
+  .ai-live-progress{font-size:9px!important;margin-bottom:4px!important}
+  .ai-step-content{font-size:10px!important;line-height:1.3!important;padding:6px 8px!important;min-height:0!important;max-height:76px!important;overflow:auto!important}
+  .ai-live-head{cursor:grab!important;touch-action:none!important;user-select:none!important}
+  .ai-live-head:active{cursor:grabbing!important}
+}
+@media (orientation:landscape){
+  .ai-live-head{cursor:grab;touch-action:none;user-select:none}
+  .ai-live-head:active{cursor:grabbing}
+}
+
 </style>
 </head>
 <body>
@@ -108,6 +137,29 @@
 const $=s=>document.querySelector(s);
 // Float the AI panel under BODY so the app shell's overflow clipping cannot hide it.
 const aiPanelNode=document.getElementById('ai-live-panel');if(aiPanelNode&&aiPanelNode.parentElement!==document.body)document.body.appendChild(aiPanelNode);
+const aiDragHead=aiPanelNode?.querySelector('.ai-live-head');
+if(aiPanelNode&&aiDragHead){
+ let dragState=null;
+ aiDragHead.addEventListener('pointerdown',e=>{
+   if(e.button!==0&&e.pointerType!=='touch')return;
+   const portrait=matchMedia('(orientation:portrait) and (max-width:900px)').matches;
+   const cs=getComputedStyle(aiPanelNode);
+   dragState={x:e.clientX,y:e.clientY,left:parseFloat(cs.left)||0,top:parseFloat(cs.top)||0,portrait};
+   aiPanelNode.style.right='auto';
+   aiDragHead.setPointerCapture?.(e.pointerId);
+   e.preventDefault();
+ });
+ aiDragHead.addEventListener('pointermove',e=>{
+   if(!dragState)return;
+   const dx=e.clientX-dragState.x,dy=e.clientY-dragState.y;
+   aiPanelNode.style.left=(dragState.left+(dragState.portrait?dy:dx))+'px';
+   aiPanelNode.style.top=(dragState.top+(dragState.portrait?-dx:dy))+'px';
+ });
+ const stopDrag=()=>{dragState=null;};
+ aiDragHead.addEventListener('pointerup',stopDrag);
+ aiDragHead.addEventListener('pointercancel',stopDrag);
+}
+
 const COLORS=['#bf705f','#6c9fc0','#b4a06a','#9d86bb'];
 const GLYPH={SWORD:'⚔',SHIELD:'⬟',SCALE:'⚖'};
 const GLYPH_NAME={SWORD:'검',SHIELD:'방패',SCALE:'저울'};
